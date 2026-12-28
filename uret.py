@@ -77,7 +77,9 @@ def ham_klip(arama, durum):
 
 
 def kurgula(klip, metin, hedef, tur):
-    png = hedef.with_suffix(".png"); yazi_resmi(metin, png); sn = AYAR["saniye"]
+    png = hedef.with_suffix(".png"); sn = AYAR["saniye"]
+    if metin: yazi_resmi(metin, png)
+    else: Image.new("RGBA", (W, H)).save(png)
     sure = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                  str(klip)], check=True, capture_output=True, text=True).stdout)
     bas = max(0.0, sure - sn) * (tur % 5) / 4
@@ -90,16 +92,38 @@ def kurgula(klip, metin, hedef, tur):
     png.unlink()
 
 
+def bos_ad(ad): return ad.replace(".mp4", "-bos.mp4")
+
+
+def tur_no(r, liste):
+    return sum(1 for x in liste if x["arama"] == r["arama"] and int(x["no"]) < int(r["no"]))
+
+
+def son_videolar(durum, liste, yeni):
+    """Sayfadaki son 12 video; yazısız hali eksik olanın o hali de üretilir."""
+    nolar = (durum["yapilan"] + [i["no"] for i in yeni])[-12:][::-1]; cikan = []
+    for r in sorted((x for x in liste if int(x["no"]) in nolar), key=lambda x: nolar.index(int(x["no"]))):
+        ad = f"pov-{int(r['no']):04d}.mp4"; k = durum["klipler"].get(r["arama"])
+        if not k or not (SITE / ad).exists(): continue
+        try:
+            if not (SITE / bos_ad(ad)).exists():
+                _, ham = ham_klip(r["arama"], durum); kurgula(ham, None, SITE / bos_ad(ad), tur_no(r, liste))
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            print(f"{r['no']} yazısız: {e}"); continue
+        cikan.append({**r, "no": int(r["no"]), "sayfa": k["sayfa"], "kisi": k["kisi"], "dosya": ad})
+    if cikan: sayfa(cikan)
+
+
 def sayfa(isler):
     from html import escape
     k = "".join(f"<section><h2>{i['no']}</h2><video src='{i['dosya']}' controls playsinline preload='metadata'></video>"
-                f"<p><a class=b href='{i['dosya']}' download>Videoyu indir</a></p><p>{escape(i['yazi'])}</p><p class=k>His: {escape(i['his'])}<br>"
+                f"<p><a class=b href='{i['dosya']}' download>Videoyu indir</a></p><p><a class='b c' href='{bos_ad(i['dosya'])}' download>Yazısız indir</a></p><p>{escape(i['yazi'])}</p><p class=k>His: {escape(i['his'])}<br>"
                 f"Klip: <a href='{escape(i['sayfa'])}'>{escape(i['kisi'])} / Pixabay</a></p></section>" for i in isler)
     (SITE / "index.html").write_text(
         "<!DOCTYPE html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width'>"
         "<meta name=robots content=noindex><title>Daily POV</title><style>body{font:17px system-ui;margin:16px;"
         "background:#111;color:#eee}main{display:grid;gap:24px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}"
-        "video{width:100%;border-radius:12px}.k{color:#aaa}a{color:#8cf}.b{display:block;padding:14px;border-radius:12px;background:#8cf;color:#111;text-align:center;font-weight:600;text-decoration:none}</style><h1>Son hazırlananlar</h1><main>"
+        "video{width:100%;border-radius:12px}.k{color:#aaa}a{color:#8cf}.b{display:block;padding:14px;border-radius:12px;background:#8cf;color:#111;text-align:center;font-weight:600;text-decoration:none}.c{background:#333;color:#eee}</style><h1>Son hazırlananlar</h1><main>"
         + k + "</main></html>", "utf-8")
 
 
@@ -134,9 +158,9 @@ def hazirla(adet):
     durum = oku("durum.json"); SITE.mkdir(exist_ok=True); isler = []; yaz("hafta.json", isler)
     sirayi_esitle(durum); yaz("durum.json", durum)
     adet = min(adet, AYAR["sira_siniri"] - len(bekleyen(durum)))
-    if adet <= 0: print("Sıra dolu, video gerekmiyor."); return
-    with open(KOK / "liste.csv", encoding="utf-8") as f:
-        kalan = [r for r in csv.DictReader(f) if int(r["no"]) not in durum["yapilan"]]
+    with open(KOK / "liste.csv", encoding="utf-8") as f: liste = list(csv.DictReader(f))
+    if adet <= 0: print("Sıra dolu, video gerekmiyor."); son_videolar(durum, liste, []); return
+    kalan = [r for r in liste if int(r["no"]) not in durum["yapilan"]]
     print(f"Listede {len(kalan)} yazı kaldı.")
     for r in kalan:
         if len(isler) >= adet: break
@@ -144,19 +168,18 @@ def hazirla(adet):
             k, ham = ham_klip(r["arama"], durum)
             if not k: print(f"{r['no']}: klip bulunamadı, atlandı"); continue
             ad = f"pov-{int(r['no']):04d}.mp4"
-            tur = sum(1 for x in csv.DictReader(open(KOK / "liste.csv", encoding="utf-8"))
-                      if x["arama"] == r["arama"] and int(x["no"]) < int(r["no"]))
-            kurgula(ham, r["yazi"], SITE / ad, tur)
+            kurgula(ham, r["yazi"], SITE / ad, tur_no(r, liste))
         except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
             print(f"{r['no']}: {type(e).__name__}: {e}"); continue
         isler.append({**r, "no": int(r["no"]), "sayfa": k["sayfa"], "kisi": k["kisi"], "dosya": ad})
         print(f"{r['no']}: hazır")
     yaz("durum.json", durum)
     if not isler: sys.exit("Hiç video üretilemedi. Liste bitmiş olabilir ya da üstteki hataya bakın.")
+    son_videolar(durum, liste, isler)
     eski = sorted(SITE.glob("*.mp4"), key=lambda p: p.name)
     for p in eski[:-AYAR["saklanan_video"]]:
         if p.name not in {i["dosya"] for i in isler}: p.unlink()
-    sayfa(isler); yaz("hafta.json", isler)
+    yaz("hafta.json", isler)
 
 
 def buffer(sorgu, degisken=None):
