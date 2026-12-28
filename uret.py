@@ -108,8 +108,31 @@ def bekleyen(durum):
     return [t for t in durum["sira"] if datetime.fromisoformat(t) > simdi]
 
 
+def sirayi_esitle(durum):
+    """Elle silinen, ertelenen ya da erken paylaşılanlar yer açsın diye sırayı Buffer'dan okur."""
+    try:
+        saatler = set()
+        for o in buffer("{ account { organizations { id } } }")["account"]["organizations"]:
+            for e in buffer("query P($i: PostsInput!) { posts(first: 100, input: $i) { edges { node { dueAt } } } }",
+                            {"i": {"organizationId": o["id"], "filter": {"status": ["scheduled"]}}})["posts"]["edges"]:
+                if e["node"]["dueAt"]:
+                    saatler.add(datetime.fromisoformat(e["node"]["dueAt"].replace("Z", "+00:00")).isoformat())
+        durum["sira"] = sorted(saatler); print(f"Buffer sırasında {len(saatler)} video var.")
+    except (RuntimeError, OSError, KeyError, TypeError) as e:
+        print(f"Buffer sırası okunamadı, kendi kaydım kullanılıyor: {e}")
+
+
+def bos_saat(sira, aralik):
+    """Sıradakilere en az bir aralık uzak olan ilk saat."""
+    t = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=15)
+    for s in sorted(datetime.fromisoformat(x) for x in sira):
+        if abs(s - t) < aralik: t = s + aralik
+    return t
+
+
 def hazirla(adet):
     durum = oku("durum.json"); SITE.mkdir(exist_ok=True); isler = []; yaz("hafta.json", isler)
+    sirayi_esitle(durum); yaz("durum.json", durum)
     adet = min(adet, AYAR["sira_siniri"] - len(bekleyen(durum)))
     if adet <= 0: print("Sıra dolu, video gerekmiyor."); return
     with open(KOK / "liste.csv", encoding="utf-8") as f:
@@ -160,14 +183,13 @@ def gonder():
                                 {"o": o["id"]})["channels"] if k["service"].lower() in AYAR["kanallar"]]
     if not kanallar: sys.exit("Buffer'da bağlı TikTok ya da Instagram hesabı yok.")
     sira = bekleyen(durum); aralik = timedelta(minutes=24 * 60 / AYAR["gunde"]); hata = 0
-    son = max([datetime.fromisoformat(t) for t in sira], default=datetime.now(timezone.utc) + timedelta(minutes=20) - aralik)
     for i in isler:
         url = f"{taban}/{i['dosya']}"
         for _ in range(20):
             try:
                 urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers=AJAN), timeout=20); break
             except OSError: time.sleep(float(os.environ.get("BEKLE", 10)))
-        zaman = (son + aralik).replace(microsecond=0); tarih = zaman.strftime("%Y-%m-%dT%H:%M:%S.000Z"); eklendi = 0
+        zaman = bos_saat(sira, aralik); tarih = zaman.strftime("%Y-%m-%dT%H:%M:%S.000Z"); eklendi = 0
         for k in kanallar:
             g = {"text": i["yazi"], "channelId": k["id"], "schedulingType": AYAR["yayin"], "mode": "customScheduled",
                  "dueAt": tarih, "assets": [{"video": {"url": url}}]}
@@ -179,7 +201,7 @@ def gonder():
                 eklendi += 1; print(f"{i['no']} > {k['service']}: {tarih}")
             except (RuntimeError, OSError) as e: hata += 1; print(f"{i['no']} > {k['service']}: {e}")
         if eklendi:
-            son = zaman; sira.append(zaman.isoformat()); durum["sira"] = sira
+            sira.append(zaman.isoformat()); durum["sira"] = sira
             durum["yapilan"].append(i["no"]); yaz("durum.json", durum)
     if hata: sys.exit(f"{hata} gönderi eklenemedi, üstteki satırlara bakın.")
 

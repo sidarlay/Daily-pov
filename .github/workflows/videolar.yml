@@ -35,6 +35,7 @@ jobs:
       - name: Videoları üret
         env:
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          BUFFER_KEY: ${{ secrets.BUFFER_KEY }}
           ADET: ${{ inputs.adet || '10' }}
         run: python uret.py hazirla "$ADET"
       - name: Videoları sakla
