@@ -1,0 +1,11 @@
+{
+ "saniye": 10,
+ "gunde": 25,
+ "sira_siniri": 10,
+ "yayin": "notification",
+ "kanallar": [
+  "tiktok",
+  "instagram"
+ ],
+ "saklanan_video": 60
+}

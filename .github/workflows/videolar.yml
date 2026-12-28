@@ -1,0 +1,60 @@
+name: Videolar
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      adet:
+        description: Kaç video
+        default: "1"
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: videolar
+jobs:
+  uret:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.yayin.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q pillow
+      - name: Eski videoları al
+        run: git clone -q --depth 1 --branch videolar "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" site && rm -rf site/.git || mkdir -p site
+      - uses: actions/cache@v4
+        with:
+          path: ham
+          key: ham-${{ github.run_id }}
+          restore-keys: ham-
+      - name: Videoları üret
+        env:
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          ADET: ${{ inputs.adet || '10' }}
+        run: python uret.py hazirla "$ADET"
+      - name: Videoları sakla
+        run: |
+          cp -r site /tmp/v && cd /tmp/v && git init -q -b videolar && git add -A
+          git -c user.name=daily-pov -c user.email=bot@users.noreply.github.com commit -qm "videolar"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" videolar
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: yayin
+        uses: actions/deploy-pages@v4
+      - name: Buffer'a ekle
+        env:
+          BUFFER_KEY: ${{ secrets.BUFFER_KEY }}
+          SITE_URL: ${{ steps.yayin.outputs.page_url }}
+        run: python uret.py gonder
+      - name: Durumu kaydet
+        if: always()
+        run: |
+          git add durum.json
+          git -c user.name=daily-pov -c user.email=bot@users.noreply.github.com commit -qm "durum" || exit 0
+          git pull -q --rebase --autostash && git push -q
