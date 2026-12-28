@@ -93,13 +93,13 @@ def kurgula(klip, metin, hedef, tur):
 def sayfa(isler):
     from html import escape
     k = "".join(f"<section><h2>{i['no']}</h2><video src='{i['dosya']}' controls playsinline preload='metadata'></video>"
-                f"<p>{escape(i['yazi'])}</p><p class=k>His: {escape(i['his'])}<br>"
+                f"<p><a class=b href='{i['dosya']}' download>Videoyu indir</a></p><p>{escape(i['yazi'])}</p><p class=k>His: {escape(i['his'])}<br>"
                 f"Klip: <a href='{escape(i['sayfa'])}'>{escape(i['kisi'])} / Pixabay</a></p></section>" for i in isler)
     (SITE / "index.html").write_text(
         "<!DOCTYPE html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width'>"
         "<meta name=robots content=noindex><title>Daily POV</title><style>body{font:17px system-ui;margin:16px;"
         "background:#111;color:#eee}main{display:grid;gap:24px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}"
-        "video{width:100%;border-radius:12px}.k{color:#aaa}a{color:#8cf}</style><h1>Son hazırlananlar</h1><main>"
+        "video{width:100%;border-radius:12px}.k{color:#aaa}a{color:#8cf}.b{display:block;padding:14px;border-radius:12px;background:#8cf;color:#111;text-align:center;font-weight:600;text-decoration:none}</style><h1>Son hazırlananlar</h1><main>"
         + k + "</main></html>", "utf-8")
 
 
