@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 45
     environment:
       name: github-pages
-      url: ${{ steps.yayin.outputs.page_url }}
+      url: ${{ steps.yayin2.outputs.page_url || steps.yayin1.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Araçları kur
@@ -46,12 +46,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: yayin
+      - id: yayin1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.yayin1.outcome == 'failure'
+        run: sleep 45
+      - id: yayin2
+        if: steps.yayin1.outcome == 'failure'
         uses: actions/deploy-pages@v4
       - name: Buffer'a ekle
         env:
           BUFFER_KEY: ${{ secrets.BUFFER_KEY }}
-          SITE_URL: ${{ steps.yayin.outputs.page_url }}
+          SITE_URL: ${{ steps.yayin2.outputs.page_url || steps.yayin1.outputs.page_url }}
         run: python uret.py gonder
       - name: Durumu kaydet
         if: always()
