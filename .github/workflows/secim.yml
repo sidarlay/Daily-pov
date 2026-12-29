@@ -1,0 +1,29 @@
+name: Klip seçimi
+on:
+  workflow_dispatch:
+    inputs:
+      aramalar:
+        description: Aramalar, | ile ayrılır
+        default: ""
+      klipler:
+        description: İndirilecek klip numaraları
+        default: ""
+permissions:
+  contents: write
+concurrency: secim
+jobs:
+  sec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pillow
+      - env:
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          ARAMALAR: ${{ inputs.aramalar }}
+          KLIPLER: ${{ inputs.klipler }}
+        run: python sec.py
+      - run: |
+          cd cikti && find . -size +95M -delete && git init -q -b secim && git add -A
+          git -c user.name=daily-pov -c user.email=bot@users.noreply.github.com commit -qm "secim"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" secim
